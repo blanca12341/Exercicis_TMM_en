@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Theory of Machines and Mechanisms Exercises</title>
+
+  <!-- RA: A-Frame dibuixa en 3D, MindAR reconeix les imatges i aframe-extras fa moure els .glb -->
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/aframe-extras@7.4.0/dist/aframe-extras.min.js"></script>
+  <!-- Visor 3D: three.js (mòduls) amb OrbitControls (girar/apropar/desplaçar) i GLTFLoader -->
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+                   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+  </script>
+
+  <script>
+    // Càmera a 1080p: MindAR busca la imatge en un quadrat de (costat curt)/2 píxels,
+    // i a 1080p n'hi ha prou detall per veure les línies fines. Amb ?cam=480 a l'adreça es desactiva.
+    if (!location.search.includes('cam=480')) {
+      const obreCamera = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = c => obreCamera({
+        ...c, video: { facingMode: 'environment', ...c.video, width: { ideal: 1920 }, height: { ideal: 1080 } }
+      });
+    }
+  </script>
+
+  <style>
+    [hidden] { display: none !important; }
+    body { margin: 0; font-family: system-ui, sans-serif; color: #222; }
+    button { font: inherit; cursor: pointer; }
+
+    /* Portada: tapa l'escena de RA i es pot desplaçar */
+    #inici { position: fixed; inset: 0; z-index: 10; overflow-y: auto; background: #fff; }
+    .pagina { max-width: 900px; margin: 0 auto; padding: 28px 20px 48px; }
+    h1 { font-size: 1.8rem; margin: 0 0 20px; }
+    h2 { font-size: 1.3rem; margin: 32px 0 14px; padding-top: 20px; border-top: 1px solid #e5e5e5; }
+    .ra { background: #f4f1ea; border-radius: 16px; padding: 18px 22px; }
+    .ra ol { line-height: 1.6; padding-left: 1.2rem; }
+    .principal { padding: 12px 34px; border: 0; border-radius: 999px; background: #1f6f5c; color: #fff; font-size: 1.1rem; }
+
+    /* Targetes dels exercicis: 2 columnes (1 al mòbil) */
+    #llista { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+    .targeta { border: 1px solid #ddd; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
+    .targeta img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #fff; border-bottom: 1px solid #eee; }
+    .targeta div { padding: 14px 16px 16px; }
+    .targeta small { color: #777; margin-left: 6px; }
+    .secundari { display: block; margin-top: 10px; padding: 9px 20px; border: 1px solid #ccc; border-radius: 10px; background: #fff; }
+
+    /* Visor 3D a pantalla completa, amb fons quadriculat */
+    #visor { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background-color: #f5f7f9;
+             background-image: linear-gradient(#dfe4ea 1px, transparent 1px), linear-gradient(90deg, #dfe4ea 1px, transparent 1px),
+                               linear-gradient(#eef1f4 1px, transparent 1px), linear-gradient(90deg, #eef1f4 1px, transparent 1px);
+             background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px; }
+    #lloc { flex: 1; min-height: 0; touch-action: none; }
+    #lloc canvas { display: block; width: 100%; height: 100%; }
+    #visor h3 { position: absolute; top: 14px; left: 16px; margin: 0; z-index: 1; }
+    #tanca, #surt { position: fixed; top: 10px; right: 12px; z-index: 30; width: 42px; height: 42px;
+                    border: 0; border-radius: 50%; background: rgba(0,0,0,.65); color: #fff; font-size: 1.2rem; }
+    .ajuda { text-align: center; color: #667; font-size: .8rem; margin: 4px 0 8px; }
+    .barra { margin: 0 auto 14px; width: min(720px, calc(100% - 24px)); box-sizing: border-box; padding: 12px;
+             border-radius: 14px; background: #2d2f33; color: #fff; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .barra input { flex-basis: 100%; accent-color: #e53935; }
+    .barra button, .barra select { border: 0; border-radius: 8px; padding: 8px 12px; background: #45484e; color: #fff; }
+    #play { background: #0b78b5; }
+    #temps { flex: 1; font-variant-numeric: tabular-nums; }
+
+    /* Missatge petit a dalt durant la RA */
+    .pdf { display: inline-block; margin: 24px 0 0; color: #222; text-decoration: none; }
+    footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid #e5e5e5; color: #777; font-size: .85rem; line-height: 1.7; }
+    footer a { color: inherit; }
+    #estat { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 5; padding: 6px 14px;
+             border-radius: 999px; background: rgba(0,0,0,.65); color: #fff; font-size: .9rem; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <!-- PORTADA -->
+  <div id="inici"><div class="pagina">
+    <h1>Theory of Machines and Mechanisms Exercises</h1>
+    <section class="ra">
+      <b>Augmented reality</b>
+      <ol>
+        <li>Open the problem set PDF, on paper or on another screen.</li>
+        <li>Press <b>Start</b> and allow access to the camera.</li>
+        <li>Point the camera at the whole figure of an exercise, in good light: the mechanism will appear on top of it.</li>
+      </ol>
+      <button id="comenca" class="principal">Start</button>
+    </section>
+    <h2>Exercises</h2>
+    <div id="llista"></div>   <!-- les targetes es creen amb el bucle de més avall -->
+    <a class="secundari pdf" href="Problemes_TMM_Mecanismes_de_barres.pdf" download>Download the problem set PDF</a>
+
+    <!-- Peu de pàgina: canvia el text entre [ ] i puja el número de versió a cada canvi -->
+    <footer>
+      Theory of Machines and Mechanisms · Academic year 2026-2027<br>
+      
+    </footer>
+  </div></div>
+
+  <!-- VISOR 3D d'un exercici -->
+  <div id="visor" hidden>
+    <h3 id="titol"></h3>
+    <button id="tanca" aria-label="Tanca">✕</button>
+    <div id="lloc"></div>   <!-- aquí es dibuixa el model -->
+    <p class="ajuda">Drag to rotate · Pinch or use the wheel to zoom · Two fingers to pan</p>
+    <div class="barra">
+      <input id="temps-barra" type="range" min="0" max="1" step="0.001" value="0">
+      <button id="play" aria-label="Reprodueix o pausa">⏸&#xFE0E;</button>
+      <span id="temps"></span>
+      <button id="vista">Reset view</button>
+      <select id="vel"><option value="0.25">×0,25</option><option value="0.5">×0,5</option><option value="1" selected>×1</option><option value="2">×2</option></select>
+    </div>
+  </div>
+
+  <div id="estat" hidden></div>
+  <button id="surt" hidden aria-label="Torna a l'inici">✕</button>
+
+  <!-- RA: targets.mind = les 10 fotos compilades en ordre. autoStart: false → espera el botó.
+       xr-mode-ui: amaga el botó de pantalla completa / VR que A-Frame posa a baix a la dreta. -->
+  <a-scene mindar-image="imageTargetSrc: targets.mind; autoStart: false; missTolerance: 10"
+           xr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+    <!-- Una línia per exercici. targetIndex = posició de la foto al .mind (comença a 0) -->
+    <a-entity mindar-image-target="targetIndex: 0"><a-gltf-model src="EXERCICI1.glb"  animation-mixer></a-gltf-model></a-entity>
+    <a-entity mindar-image-target="targetIndex: 1"><a-gltf-model src="EXERCICI2.glb"  animation-mixer></a-gltf-model></a-entity>
+    <a-entity mindar-image-target="targetIndex: 2"><a-gltf-model src="EXERCICI3.glb"  animation-mixer></a-gltf-model></a-entity>
+    <a-entity mindar-image-target="targetIndex: 3"><a-gltf-model src="EXERCICI4.glb"  animation-mixer></a-gltf-model></a-entity>
+    <a-entity mindar-image-target="targetIndex: 4"><a-gltf-model src="EXERCICI5.glb"  animation-mixer></a-gltf-model></a-entity>
+    <a-entity mindar-image-target="targetIndex: 5"><a-gltf-model src="EXERCICI6.glb"  animation-mixer></a-gltf-model></a-entity>
+    <a-entity mindar-image-target="targetIndex: 6"><a-gltf-model src="EXERCICI7.glb"  animation-mixer></a-gltf-model></a-entity>
+    <a-entity mindar-image-target="targetIndex: 7"><a-gltf-model src="EXERCICI8.glb"  animation-mixer></a-gltf-model></a-entity>
+    <a-entity mindar-image-target="targetIndex: 8"><a-gltf-model src="EXERCICI9.glb"  animation-mixer></a-gltf-model></a-entity>
+    <a-entity mindar-image-target="targetIndex: 9"><a-gltf-model src="EXERCICI10.glb" animation-mixer></a-gltf-model></a-entity>
+  </a-scene>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const NOMS = ['April 2000', 'October 2001', 'October 2002', 'April 2003', 'October 2004',
+                  'October 2006', 'March 2007', 'April 2010', 'April 2011', 'April 2016'];
+
+    // ---- Targetes: una per exercici (foto + botó "Veure en 3D")
+    NOMS.forEach((nom, i) => $('llista').insertAdjacentHTML('beforeend', `
+      <div class="targeta">
+        <img src="barres_${String(i + 1).padStart(2, '0')}.jpg" alt="Figura de l'exercici ${i + 1}" loading="lazy">
+        <div><b>Exercise ${i + 1}</b><small>${nom}</small>
+          <button class="secundari" onclick="obreVisor(${i})">View in 3D</button></div>
+      </div>`));
+
+    // ---- RA: el botó Comença amaga la portada i engega càmera + detector
+    const escena = document.querySelector('a-scene');
+    const mostra = text => { $('estat').textContent = text; $('estat').hidden = false; };
+    const BUSCA = 'Point at the figure of an exercise';
+    $('comenca').onclick = () => {
+      $('inici').hidden = true; $('surt').hidden = false;
+      mostra('Loading…');
+      const engega = () => escena.systems['mindar-image-system'].start();
+      escena.renderStarted ? engega() : escena.addEventListener('renderstart', engega, { once: true });
+    };
+    $('surt').onclick = () => location.reload();   // tornar a la portada = recarregar (apaga la càmera)
+
+    // Missatges de la RA: a punt (amb la resolució de la càmera), errors i exercici trobat/perdut
+    escena.addEventListener('arReady', () => {
+      const v = document.querySelector('video');
+      mostra(`${BUSCA} · camera ${v.videoWidth}×${v.videoHeight}`);
+    });
+    escena.addEventListener('arError', () => mostra('The camera could not be opened'));
+    window.addEventListener('unhandledrejection', e => mostra('Error: ' + (e.reason?.message || e.reason)));
+    document.querySelectorAll('[mindar-image-target]').forEach((el, i) => {
+      el.addEventListener('targetFound', () => mostra(`Exercise ${i + 1} · ${NOMS[i]}`));
+      el.addEventListener('targetLost', () => mostra(BUSCA));
+    });
+  </script>
+
+  <!-- Visor 3D: carrega el .glb de l'exercici, el fa girar amb el dit i controla l'animació -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    const $ = id => document.getElementById(id), lloc = $('lloc'), barra = $('temps-barra');
+    const NOMS = ['April 2000', 'October 2001', 'October 2002', 'April 2003', 'October 2004',
+                  'October 2006', 'March 2007', 'April 2010', 'April 2011', 'April 2016'];
+
+    // Escena: fons transparent (es veu la quadrícula), llum suau i càmera que gira al voltant del model
+    const render = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    render.setPixelRatio(devicePixelRatio);
+    lloc.appendChild(render.domElement);
+    const escena = new THREE.Scene();
+    escena.add(new THREE.HemisphereLight(0xffffff, 0x999999, 2.5));
+    const sol = new THREE.DirectionalLight(0xffffff, 1.5); sol.position.set(1, 2, 3); escena.add(sol);
+    const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
+    const controls = new OrbitControls(camera, render.domElement);   // 1 dit gira, 2 dits apropen i desplacen
+    controls.enableDamping = true;
+    let model, mixer, accio, inicial, pausat = false, velocitat = 1, mida = '';
+    const rellotge = new THREE.Clock();
+
+    window.obreVisor = i => {
+      $('titol').textContent = `Exercise ${i + 1} · ${NOMS[i]}`;
+      $('visor').hidden = false; rellotge.getDelta();
+      if (model) escena.remove(model);                // treu el model anterior mentre carrega el nou
+      model = mixer = accio = null; $('temps').textContent = 'Loading…';
+      new GLTFLoader().load(`EXERCICI${i + 1}.glb`, gltf => {
+        if (model) escena.remove(model);
+        model = gltf.scene; escena.add(model);
+        mixer = new THREE.AnimationMixer(model);
+        accio = mixer.clipAction(gltf.animations[0]).play();
+        pausat = false;
+        // Enquadra el model: mira el centre de la seva caixa des de davant
+        const caixa = new THREE.Box3().setFromObject(model);
+        const centre = caixa.getCenter(new THREE.Vector3()), mida = caixa.getSize(new THREE.Vector3()).length();
+        const aspecte = Math.min(1, lloc.clientWidth / lloc.clientHeight);   // en un mòbil vertical, més lluny
+        inicial = { target: centre.clone(), posicio: new THREE.Vector3(centre.x, centre.y, centre.z + mida * 1.9 / aspecte) };
+        $('vista').onclick();
+        camera.near = mida / 100; camera.far = mida * 100; camera.updateProjectionMatrix();
+      });
+    };
+    $('tanca').onclick = () => { $('visor').hidden = true; };
+    // Vista inicial: torna la càmera a on estava en obrir el model
+    $('vista').onclick = () => { if (!inicial) return; controls.target.copy(inicial.target); camera.position.copy(inicial.posicio); controls.update(); };
+
+    // Controls de l'animació
+    const posa = t => { if (!accio) return; pausat = true; accio.time = Math.min(Math.max(t, 0), accio.getClip().duration); mixer.update(0); };
+    $('play').onclick = () => pausat = !pausat;
+    barra.oninput = () => posa(barra.value * accio.getClip().duration);
+    $('vel').onchange = () => velocitat = +$('vel').value;
+
+    // Bucle: ajusta la mida, avança l'animació, actualitza barra i temps, i dibuixa
+    const coma = t => t.toFixed(2).replace('.', ',');
+    render.setAnimationLoop(() => {
+      if ($('visor').hidden) return;
+      const w = lloc.clientWidth, h = lloc.clientHeight;
+      if (w + 'x' + h !== mida) {                     // la finestra ha canviat de mida
+        mida = w + 'x' + h; render.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+      }
+      const dt = rellotge.getDelta();
+      if (mixer) {
+        if (!pausat) mixer.update(dt * velocitat);
+        const T = accio.getClip().duration;
+        barra.value = accio.time / T;
+        $('temps').textContent = `t = ${coma(accio.time)} s / ${coma(T)} s`;
+        $('play').textContent = pausat ? '▶\uFE0E' : '⏸\uFE0E';
+      }
+      controls.update();
+      render.render(escena, camera);
+    });
+  </script>
+</body>
+</html>
